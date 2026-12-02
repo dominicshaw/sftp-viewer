@@ -6,9 +6,12 @@ namespace SftpViewer.Behaviors
     public static class FocusBehavior
     {
         /// <summary>Two-way: set to true from a view model to move focus to the element.</summary>
+        // bool? with a null default so the first binding of false is a real change and
+        // hooks Got/LostKeyboardFocus. A bool default of false is skipped by WPF when
+        // the view model also starts as false, leaving focus tracking unsubscribed.
         public static readonly DependencyProperty IsFocusedProperty = DependencyProperty.RegisterAttached(
-            "IsFocused", typeof(bool), typeof(FocusBehavior),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsFocusedChanged));
+            "IsFocused", typeof(bool?), typeof(FocusBehavior),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsFocusedChanged));
 
         /// <summary>Focuses the element and selects its text once it has loaded.</summary>
         public static readonly DependencyProperty SelectAllOnLoadProperty = DependencyProperty.RegisterAttached(
@@ -16,7 +19,7 @@ namespace SftpViewer.Behaviors
 
         public static bool GetIsFocused(DependencyObject d)
         {
-            return (bool)d.GetValue(IsFocusedProperty);
+            return (bool)(d.GetValue(IsFocusedProperty) ?? false);
         }
 
         public static void SetIsFocused(DependencyObject d, bool value)
@@ -44,7 +47,7 @@ namespace SftpViewer.Behaviors
             element.GotKeyboardFocus += OnGotFocus;
             element.LostKeyboardFocus += OnLostFocus;
 
-            if ((bool)e.NewValue && !element.IsKeyboardFocusWithin)
+            if (e.NewValue is true && !element.IsKeyboardFocusWithin)
                 element.Dispatcher.BeginInvoke(new System.Action(() => element.Focus()));
         }
 

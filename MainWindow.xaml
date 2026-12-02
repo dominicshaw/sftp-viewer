@@ -73,6 +73,7 @@
                 </TextBox>
                 <Label Content="Pass_word" Grid.Column="6" Target="{Binding ElementName=PasswordBox}"/>
                 <PasswordBox x:Name="PasswordBox" Grid.Column="7" Margin="0,0,14,0"
+                             behaviors:PasswordBoxBehavior.BindPassword="True"
                              behaviors:PasswordBoxBehavior.BoundPassword="{Binding Connection.Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              IsEnabled="{Binding Connection.IsEditable}"
                              behaviors:FocusBehavior.IsFocused="{Binding Connection.IsPasswordFocused, Mode=TwoWay}">
