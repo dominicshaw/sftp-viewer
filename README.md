@@ -9,7 +9,25 @@ A small Windows desktop app for browsing and managing files on an SFTP server. B
 - Browse remote folders: double-click, Open, Enter, a `..` parent row, clickable breadcrumbs, Back/Forward, Up, Home, Refresh, and an editable path. Symbolic links that point at folders can be opened.
 - File list with name, type, size, last modified (local time) and permissions
 - Upload (multi-select or drag-and-drop), download, new folder, rename, and delete files or whole folders (recursive, with a confirmation prompt; symbolic links are removed without following them)
-- Asynchronous operations so the UI stays responsive, with a status bar and busy indicator
+- Asynchronous operations so the UI stays responsive, with a status bar, busy indicator and a Cancel button for uploads, downloads and deletes
+
+## Architecture
+
+The app follows an MVVM-led structure: views are XAML only, with bindings, `ICommand`s, `InputBindings` and attached behaviours instead of control event handlers. The code-behind for `MainWindow` and `InputDialog` contains no logic.
+
+```
+App.xaml(.cs)        Ninject composition root
+MainWindow.xaml      main view (constructor-injected MainViewModel)
+Dialogs/             InputDialog (rename / new folder prompt)
+ViewModels/          MainViewModel, ConnectionViewModel, StatusViewModel, InputDialogViewModel
+Models/              RemoteFileItem, BreadcrumbItem, ConnectionDetails, NavigationHistory
+Services/            ISftpService / SftpService (SSH.NET), IDialogService / DialogService, RemotePath
+MVVM/                DelegateCommand, AsyncCommand, ViewModelBase, visibility converters
+Behaviors/           attached behaviours: PasswordBox binding, file drop, row double-click,
+                     preview key bindings, window closing, dialog result, focus
+```
+
+View models only talk to `ISftpService` and `IDialogService`, so they can be tested without a server or any UI.
 
 ## Download
 

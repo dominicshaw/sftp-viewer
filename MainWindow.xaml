@@ -1,8 +1,15 @@
 <Window x:Class="SftpViewer.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:models="clr-namespace:SftpViewer.Models"
-        Title="SFTP Viewer"
+        xmlns:vms="clr-namespace:SftpViewer.ViewModels"
+        xmlns:mvvm="clr-namespace:SftpViewer.MVVM"
+        xmlns:behaviors="clr-namespace:SftpViewer.Behaviors"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance vms:MainViewModel}"
+        Title="{Binding Title}"
         Width="1040"
         Height="700"
         MinWidth="780"
@@ -11,7 +18,13 @@
         FontFamily="Segoe UI"
         FontSize="13"
         Foreground="{StaticResource TextBrush}"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        behaviors:PreviewInputBindingsBehavior.IsEnabled="True"
+        behaviors:WindowBehavior.ClosingCommand="{Binding WindowClosingCommand}"
+        behaviors:WindowBehavior.ClosedCommand="{Binding WindowClosedCommand}">
+    <Window.InputBindings>
+        <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding BackCommand}"/>
+        <KeyBinding Key="Right" Modifiers="Alt" Command="{Binding ForwardCommand}"/>
+    </Window.InputBindings>
     <DockPanel>
         <!-- Connection bar -->
         <Border DockPanel.Dock="Top"
@@ -32,20 +45,55 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Label Content="_Host" Target="{Binding ElementName=HostBox}" Margin="0,0,8,0"/>
-                <TextBox x:Name="HostBox" Grid.Column="1" Margin="0,0,14,0"/>
+                <TextBox x:Name="HostBox" Grid.Column="1" Margin="0,0,14,0"
+                         Text="{Binding Connection.Host, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding Connection.IsEditable}"
+                         behaviors:FocusBehavior.IsFocused="{Binding Connection.IsHostFocused, Mode=TwoWay}">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding ConnectCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
                 <Label Content="_Port" Grid.Column="2" Target="{Binding ElementName=PortBox}"/>
-                <TextBox x:Name="PortBox" Grid.Column="3" Text="22" Margin="0,0,14,0"/>
+                <TextBox x:Name="PortBox" Grid.Column="3" Margin="0,0,14,0"
+                         Text="{Binding Connection.Port, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding Connection.IsEditable}"
+                         behaviors:FocusBehavior.IsFocused="{Binding Connection.IsPortFocused, Mode=TwoWay}">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding ConnectCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
                 <Label Content="_Username" Grid.Column="4" Target="{Binding ElementName=UsernameBox}"/>
-                <TextBox x:Name="UsernameBox" Grid.Column="5" Margin="0,0,14,0"/>
+                <TextBox x:Name="UsernameBox" Grid.Column="5" Margin="0,0,14,0"
+                         Text="{Binding Connection.Username, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding Connection.IsEditable}"
+                         behaviors:FocusBehavior.IsFocused="{Binding Connection.IsUsernameFocused, Mode=TwoWay}">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding ConnectCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
                 <Label Content="Pass_word" Grid.Column="6" Target="{Binding ElementName=PasswordBox}"/>
-                <PasswordBox x:Name="PasswordBox" Grid.Column="7" Margin="0,0,14,0"/>
-                <Button x:Name="ConnectButton"
-                        Grid.Column="8"
+                <PasswordBox x:Name="PasswordBox" Grid.Column="7" Margin="0,0,14,0"
+                             behaviors:PasswordBoxBehavior.BoundPassword="{Binding Connection.Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding Connection.IsEditable}"
+                             behaviors:FocusBehavior.IsFocused="{Binding Connection.IsPasswordFocused, Mode=TwoWay}">
+                    <PasswordBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding ConnectCommand}"/>
+                    </PasswordBox.InputBindings>
+                </PasswordBox>
+                <Button Grid.Column="8"
                         Content="Connect"
                         Style="{StaticResource AccentButton}"
                         MinWidth="110"
                         Margin="0"
-                        Click="ConnectButton_Click"/>
+                        Command="{Binding ConnectCommand}"
+                        Visibility="{Binding IsConnected, Converter={mvvm:InverseVisibilityConverter}}"/>
+                <Button Grid.Column="8"
+                        Content="Disconnect"
+                        Style="{StaticResource ToolbarButton}"
+                        MinWidth="110"
+                        Margin="0"
+                        Command="{Binding ConnectCommand}"
+                        Visibility="{Binding IsConnected, Converter={mvvm:BooleanVisibilityConverter}}"/>
             </Grid>
         </Border>
 
@@ -55,21 +103,19 @@
                 BorderBrush="{StaticResource BorderBrushKey}"
                 BorderThickness="0,0,0,1"
                 Padding="14,8">
-            <StackPanel x:Name="FileToolbar" Orientation="Horizontal" IsEnabled="False">
-                <Button x:Name="OpenButton"
-                        Content="Open"
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Open"
                         Style="{StaticResource ToolbarButton}"
-                        Click="Open_Click"
+                        Command="{Binding OpenCommand}"
                         ToolTip="Open the selected folder"/>
-                <Button Content="Upload" Style="{StaticResource ToolbarButton}" Click="Upload_Click" ToolTip="Upload one or more files to the current folder"/>
-                <Button x:Name="DownloadButton" Content="Download" Style="{StaticResource ToolbarButton}" Click="Download_Click" ToolTip="Download the selected file"/>
-                <Button Content="New folder" Style="{StaticResource ToolbarButton}" Click="NewFolder_Click"/>
-                <Button Content="Rename" Style="{StaticResource ToolbarButton}" Click="Rename_Click"/>
-                <Button x:Name="DeleteButton"
-                        Content="Delete"
+                <Button Content="Upload" Style="{StaticResource ToolbarButton}" Command="{Binding UploadCommand}" ToolTip="Upload one or more files to the current folder"/>
+                <Button Content="Download" Style="{StaticResource ToolbarButton}" Command="{Binding DownloadCommand}" ToolTip="Download the selected file"/>
+                <Button Content="New folder" Style="{StaticResource ToolbarButton}" Command="{Binding NewFolderCommand}"/>
+                <Button Content="Rename" Style="{StaticResource ToolbarButton}" Command="{Binding RenameCommand}"/>
+                <Button Content="{Binding DeleteButtonText}"
                         Style="{StaticResource DangerButton}"
-                        Click="Delete_Click"
-                        ToolTip="Delete the selected file or folder"/>
+                        Command="{Binding DeleteCommand}"
+                        ToolTip="{Binding DeleteToolTip}"/>
             </StackPanel>
         </Border>
 
@@ -79,7 +125,7 @@
                 BorderBrush="{StaticResource BorderBrushKey}"
                 BorderThickness="0,0,0,1"
                 Padding="14,8">
-            <Grid x:Name="NavBar" IsEnabled="False">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -89,22 +135,26 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Button x:Name="BackButton" Content="Back" Style="{StaticResource ToolbarButton}" Click="Back_Click" ToolTip="Back (Alt+Left)"/>
-                <Button x:Name="ForwardButton" Content="Forward" Grid.Column="1" Style="{StaticResource ToolbarButton}" Click="Forward_Click" ToolTip="Forward (Alt+Right)"/>
-                <Button Content="Up" Grid.Column="2" Style="{StaticResource ToolbarButton}" Click="Up_Click" ToolTip="Go to the parent folder (Backspace)"/>
-                <Button Content="Home" Grid.Column="3" Style="{StaticResource ToolbarButton}" Click="Home_Click" ToolTip="Go to the home directory"/>
-                <Button Content="Refresh" Grid.Column="4" Style="{StaticResource ToolbarButton}" Click="Refresh_Click" ToolTip="Refresh (F5)"/>
-                <TextBox x:Name="PathBox"
-                         Grid.Column="5"
+                <Button Content="Back" Style="{StaticResource ToolbarButton}" Command="{Binding BackCommand}" ToolTip="Back (Alt+Left)"/>
+                <Button Content="Forward" Grid.Column="1" Style="{StaticResource ToolbarButton}" Command="{Binding ForwardCommand}" ToolTip="Forward (Alt+Right)"/>
+                <Button Content="Up" Grid.Column="2" Style="{StaticResource ToolbarButton}" Command="{Binding UpCommand}" ToolTip="Go to the parent folder (Backspace)"/>
+                <Button Content="Home" Grid.Column="3" Style="{StaticResource ToolbarButton}" Command="{Binding HomeCommand}" ToolTip="Go to the home directory"/>
+                <Button Content="Refresh" Grid.Column="4" Style="{StaticResource ToolbarButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh (F5)"/>
+                <TextBox Grid.Column="5"
                          Margin="4,0,8,0"
                          VerticalContentAlignment="Center"
-                         KeyDown="PathBox_KeyDown"/>
+                         Text="{Binding PathText, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding CanInteract}">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding GoCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
                 <Button Content="Go"
                         Grid.Column="6"
                         Style="{StaticResource AccentButton}"
                         MinWidth="64"
                         Margin="0"
-                        Click="Go_Click"/>
+                        Command="{Binding GoCommand}"/>
             </Grid>
         </Border>
 
@@ -114,7 +164,31 @@
                 BorderBrush="{StaticResource BorderBrushKey}"
                 BorderThickness="0,0,0,1"
                 Padding="14,0,14,8">
-            <WrapPanel x:Name="BreadcrumbPanel" IsEnabled="False" VerticalAlignment="Center"/>
+            <ItemsControl ItemsSource="{Binding Breadcrumbs}"
+                          IsEnabled="{Binding CanInteract}"
+                          VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type models:BreadcrumbItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="›"
+                                       Margin="6,0,6,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       Visibility="{Binding ShowSeparator, Converter={mvvm:BooleanVisibilityConverter}}"/>
+                            <Button Content="{Binding Label}"
+                                    Style="{StaticResource BreadcrumbButton}"
+                                    ToolTip="{Binding Path}"
+                                    Command="{Binding DataContext.NavigateToCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding Path}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </Border>
 
         <!-- Status bar -->
@@ -129,30 +203,54 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <ProgressBar x:Name="BusyBar"
-                             Width="140"
-                             Height="8"
-                             IsIndeterminate="True"
-                             Visibility="Collapsed"
-                             Margin="0,0,12,0"
-                             Foreground="{StaticResource AccentBrush}"/>
-                <TextBlock x:Name="StatusText"
-                           Grid.Column="1"
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding Status.IsBusy, Converter={mvvm:BooleanVisibilityConverter}}">
+                    <ProgressBar Width="140"
+                                 Height="8"
+                                 IsIndeterminate="True"
+                                 Margin="0,0,12,0"
+                                 Foreground="{StaticResource AccentBrush}"/>
+                    <Button Content="Cancel"
+                            Style="{StaticResource ToolbarButton}"
+                            MinWidth="0"
+                            Padding="10,1"
+                            Margin="0,0,12,0"
+                            Command="{Binding CancelCommand}"
+                            Visibility="{Binding Status.CanCancel, Converter={mvvm:BooleanVisibilityConverter}}"
+                            ToolTip="Stop the current upload, download or delete"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1"
                            VerticalAlignment="Center"
-                           Text="Disconnected. Enter connection details and click Connect."
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{StaticResource MutedBrush}"/>
-                <TextBlock x:Name="ItemCountText"
-                           Grid.Column="2"
+                           Text="{Binding Status.Message}"
+                           TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status.IsError}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Grid.Column="2"
                            VerticalAlignment="Center"
+                           Text="{Binding Status.ItemCountText}"
                            Foreground="{StaticResource MutedBrush}"
                            Margin="16,0,0,0"/>
             </Grid>
         </Border>
 
         <!-- File list -->
-        <DataGrid x:Name="FileList"
-                  Margin="12"
+        <DataGrid Margin="12"
+                  ItemsSource="{Binding Items}"
+                  SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                  IsEnabled="{Binding CanInteract}"
+                  AllowDrop="{Binding CanInteract}"
+                  behaviors:PreviewInputBindingsBehavior.IsEnabled="True"
+                  behaviors:RowDoubleClickBehavior.Command="{Binding ActivateCommand}"
+                  behaviors:FileDropBehavior.DropCommand="{Binding DropFilesCommand}"
                   AutoGenerateColumns="False"
                   IsReadOnly="True"
                   CanUserAddRows="False"
@@ -169,12 +267,14 @@
                   BorderBrush="{StaticResource BorderBrushKey}"
                   BorderThickness="1"
                   EnableRowVirtualization="True"
-                  VirtualizingPanel.IsVirtualizing="True"
-                  AllowDrop="True"
-                  SelectionChanged="FileList_SelectionChanged"
-                  DragOver="FileList_DragOver"
-                  Drop="FileList_Drop"
-                  PreviewKeyDown="FileList_PreviewKeyDown">
+                  VirtualizingPanel.IsVirtualizing="True">
+            <DataGrid.InputBindings>
+                <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+                <KeyBinding Key="Enter" Command="{Binding ActivateCommand}"/>
+                <KeyBinding Key="Delete" Command="{Binding DeleteCommand}"/>
+                <KeyBinding Key="F2" Command="{Binding RenameCommand}"/>
+                <KeyBinding Key="Back" Command="{Binding UpCommand}"/>
+            </DataGrid.InputBindings>
             <DataGrid.Resources>
                 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E0EAF4"/>
                 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#1D2939"/>
@@ -194,7 +294,6 @@
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <Setter Property="Cursor" Value="Hand"/>
-                    <EventSetter Event="MouseDoubleClick" Handler="FileListRow_MouseDoubleClick"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsDirectory}" Value="True">
                             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -225,17 +324,17 @@
                 </Style>
             </DataGrid.CellStyle>
             <DataGrid.ContextMenu>
-                <ContextMenu x:Name="FileContextMenu">
-                    <MenuItem Header="Open" Click="Open_Click" Name="ContextOpen"/>
+                <ContextMenu>
+                    <MenuItem Header="{Binding OpenMenuHeader}" Command="{Binding OpenCommand}"/>
                     <Separator/>
-                    <MenuItem Header="Upload files…" Click="Upload_Click"/>
-                    <MenuItem Header="Download…" Click="Download_Click" Name="ContextDownload"/>
+                    <MenuItem Header="Upload files…" Command="{Binding UploadCommand}"/>
+                    <MenuItem Header="Download…" Command="{Binding DownloadCommand}"/>
                     <Separator/>
-                    <MenuItem Header="New folder…" Click="NewFolder_Click"/>
-                    <MenuItem Header="Rename…" Click="Rename_Click" Name="ContextRename"/>
-                    <MenuItem Header="Delete…" Click="Delete_Click" Name="ContextDelete"/>
+                    <MenuItem Header="New folder…" Command="{Binding NewFolderCommand}"/>
+                    <MenuItem Header="Rename…" Command="{Binding RenameCommand}"/>
+                    <MenuItem Header="{Binding DeleteMenuHeader}" Command="{Binding DeleteCommand}"/>
                     <Separator/>
-                    <MenuItem Header="Refresh" Click="Refresh_Click"/>
+                    <MenuItem Header="Refresh" Command="{Binding RefreshCommand}"/>
                 </ContextMenu>
             </DataGrid.ContextMenu>
             <DataGrid.Columns>
