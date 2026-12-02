@@ -11,6 +11,15 @@ A small Windows desktop app for browsing and managing files on an SFTP server. B
 - Upload (multi-select or drag-and-drop), download, new folder, rename, and delete files or whole folders (recursive, with a confirmation prompt; symbolic links are removed without following them)
 - Asynchronous operations so the UI stays responsive, with a status bar and busy indicator
 
+## Download
+
+Pre-built Windows binaries are on the [latest GitHub Release](https://github.com/dominicshaw/sftp-viewer/releases/latest):
+
+- **[SftpViewer-win-x64.zip](https://github.com/dominicshaw/sftp-viewer/releases/latest/download/SftpViewer-win-x64.zip)** — self-contained; no .NET runtime install required
+- **[SftpViewer-win-x64-framework-dependent.zip](https://github.com/dominicshaw/sftp-viewer/releases/latest/download/SftpViewer-win-x64-framework-dependent.zip)** — smaller; requires the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+
+SHA-256 checksums are attached to each release as `SHA256SUMS.txt`. The `.exe` is unsigned, so Windows SmartScreen may prompt on first run.
+
 ## Requirements
 
 - Windows 10 or later

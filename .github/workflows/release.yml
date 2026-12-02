@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0). Leave empty to use github.ref_name when this workflow is run on a tag.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve tag and version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag }}".Trim()
+          if (-not $tag) {
+            $tag = "${{ github.ref_name }}"
+          }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+') {
+            throw "Invalid or missing tag '$tag'. Push a v* tag (for example v0.1.0), or pass the tag input when dispatching."
+          }
+          $version = $tag.Substring(1)
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Tag: $tag  Version: $version"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish self-contained win-x64
+        shell: pwsh
+        run: |
+          dotnet publish SftpViewer.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -p:Version=${{ steps.meta.outputs.version }} `
+            -o ./publish/self-contained
+
+      - name: Publish framework-dependent win-x64
+        shell: pwsh
+        run: |
+          dotnet publish SftpViewer.csproj -c Release -r win-x64 --self-contained false `
+            -p:PublishSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -p:Version=${{ steps.meta.outputs.version }} `
+            -o ./publish/framework-dependent
+
+      - name: Zip artifacts and write checksums
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE "artifacts"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          function Zip-Publish([string]$source, [string]$zipName) {
+            $zipPath = Join-Path $out $zipName
+            if (Test-Path $zipPath) { Remove-Item $zipPath }
+            $files = Get-ChildItem -Path $source -File | Where-Object { $_.Extension -ne ".pdb" }
+            if (-not $files) { throw "No files to zip in $source" }
+            Compress-Archive -Path $files.FullName -DestinationPath $zipPath
+            Write-Host "Created $zipName ($((Get-Item $zipPath).Length) bytes) from $($files.Count) file(s)"
+          }
+
+          Zip-Publish "./publish/self-contained" "SftpViewer-win-x64.zip"
+          Zip-Publish "./publish/framework-dependent" "SftpViewer-win-x64-framework-dependent.zip"
+
+          $sums = Join-Path $out "SHA256SUMS.txt"
+          $lines = Get-ChildItem $out -Filter *.zip | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLowerInvariant()
+            "{0}  {1}" -f $hash, $_.Name
+          }
+          Set-Content -Path $sums -Value $lines -Encoding ascii
+          Get-Content $sums
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        shell: pwsh
+        run: |
+          $assets = @(
+            "artifacts/SftpViewer-win-x64.zip",
+            "artifacts/SftpViewer-win-x64-framework-dependent.zip",
+            "artifacts/SHA256SUMS.txt"
+          )
+          gh release view $env:TAG 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:TAG already exists; uploading assets with --clobber"
+            gh release upload $env:TAG @assets --clobber
+          } else {
+            gh release create $env:TAG @assets --title $env:TAG --generate-notes
+          }
